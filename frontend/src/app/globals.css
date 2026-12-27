@@ -1,0 +1,103 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-background: #faf9f6;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f3f1ec;
+  --color-border: #e8e4dc;
+  --color-charcoal: #171a21;
+  --color-charcoal-soft: #262b36;
+  --color-ink: #171a21;
+  --color-muted: #717784;
+  --color-brand: #2e9d68;
+  --color-brand-hover: #258457;
+  --color-mint: #e8f5ed;
+  --color-mint-border: #c5e6d2;
+  --color-amber: #f5a34a;
+  --color-amber-soft: #fef4e7;
+  --color-danger: #c93b3b;
+  --color-danger-soft: #fcecec;
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
+  --shadow-card: 0 1px 2px rgba(23, 26, 33, 0.04), 0 8px 24px -12px rgba(23, 26, 33, 0.08);
+  --shadow-float: 0 12px 40px -12px rgba(23, 26, 33, 0.16);
+}
+
+html,
+body {
+  background-color: #faf9f6;
+  color: #171a21;
+  overflow-x: hidden;
+}
+
+* {
+  border-color: #e8e4dc;
+}
+
+:focus-visible {
+  outline: 2px solid #2e9d68;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle editorial scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(113, 119, 132, 0.28);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(113, 119, 132, 0.45);
+}
+
+/* Keep Leaflet map stacking below sticky header (z-40) and drawers/modals (z-50). */
+.twiggy-leaflet-container {
+  z-index: 1;
+  font-family: var(--font-sans);
+}
+
+.twiggy-leaflet-container .leaflet-pane,
+.twiggy-leaflet-container .leaflet-control {
+  z-index: 10 !important;
+}
+
+.twiggy-map-icon {
+  background: transparent;
+  border: none;
+}
+
+@keyframes twiggy-rider-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(245, 163, 74, 0.55), 0 4px 12px rgba(23, 26, 33, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 0 10px rgba(245, 163, 74, 0), 0 4px 12px rgba(23, 26, 33, 0.25);
+  }
+}
+
+.twiggy-rider-pulse {
+  animation: twiggy-rider-pulse 1.8s ease-out infinite;
+}

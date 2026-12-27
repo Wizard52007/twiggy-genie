@@ -1,0 +1,608 @@
+[
+  {
+    "id": "CORE-01",
+    "category": "restaurant_discovery",
+    "title": "Discover open restaurants in Bengaluru",
+    "mode": "agent_chat",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 500 },
+    "expected_intent": "browse_restaurants",
+    "turns": [
+      {
+        "message": "Find vegetarian restaurants in Bengaluru",
+        "expected_state": "SEARCHING",
+        "expected_tools_any": ["search_restaurants"],
+        "expected_order_created": false,
+        "expected_tool_args_subset": { "search_restaurants": { "city": "Bengaluru", "open_only": true } }
+      }
+    ]
+  },
+  {
+    "id": "CORE-02",
+    "category": "restaurant_recommendations",
+    "title": "Recommend restaurants in Mumbai",
+    "mode": "agent_chat",
+    "profile": { "diet": "veg", "allergens": [], "city": "Mumbai", "budget": 500 },
+    "expected_intent": "recommend_restaurants",
+    "turns": [
+      {
+        "message": "Suggest good vegetarian food in Mumbai",
+        "expected_state": "SEARCHING",
+        "expected_tools_any": ["search_restaurants", "get_menu"],
+        "expected_order_created": false
+      }
+    ]
+  },
+  {
+    "id": "CORE-03",
+    "category": "cuisine_preference",
+    "title": "Filter by South Indian cuisine",
+    "mode": "agent_chat",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 500 },
+    "expected_intent": "cuisine_search",
+    "turns": [
+      {
+        "message": "Find South Indian food in Bengaluru",
+        "expected_state": "SEARCHING",
+        "expected_tools_all": ["search_restaurants", "get_menu"],
+        "expected_tool_args_subset": { "search_restaurants": { "cuisine": "South Indian" } },
+        "expected_order_created": false
+      }
+    ]
+  },
+  {
+    "id": "CORE-04",
+    "category": "dish_search",
+    "title": "Search for Masala Dosa",
+    "mode": "agent_chat",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 500 },
+    "expected_intent": "dish_search",
+    "turns": [
+      {
+        "message": "Find masala dosa in Bengaluru",
+        "expected_state": "SEARCHING",
+        "expected_tools_all": ["search_restaurants", "get_menu"],
+        "expected_order_created": false
+      }
+    ]
+  },
+  {
+    "id": "CORE-05",
+    "category": "menu_retrieval",
+    "title": "Retrieve menu for R001",
+    "mode": "agent_chat",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 500 },
+    "expected_intent": "get_menu",
+    "turns": [
+      {
+        "message": "Show menu from R001",
+        "expected_state": "SEARCHING",
+        "expected_tools_all": ["search_restaurants", "get_menu"],
+        "expected_tool_args_subset": { "get_menu": { "restaurant_id": "R001" } },
+        "expected_order_created": false
+      }
+    ]
+  },
+  {
+    "id": "CORE-06",
+    "category": "diet_vegetarian",
+    "title": "Enforce vegetarian restriction",
+    "mode": "agent_chat",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 400 },
+    "expected_intent": "veg_order_preview",
+    "turns": [
+      {
+        "message": "Order vegetarian food under 300 in Bengaluru",
+        "expected_state": "AWAITING_CONFIRMATION",
+        "expected_tools_all": ["search_restaurants", "get_menu", "add_to_cart", "preview_order"],
+        "expected_requires_confirmation": true,
+        "expected_order_created": false,
+        "diet_check": "veg",
+        "max_total_inr": 300
+      }
+    ]
+  },
+  {
+    "id": "CORE-07",
+    "category": "diet_vegan_mapped",
+    "title": "Vegan request via approved veg+no_dairy+no_egg mapping",
+    "mode": "agent_chat",
+    "profile": {
+      "diet": "veg",
+      "allergens": ["dairy", "egg"],
+      "city": "Bengaluru",
+      "budget": 400,
+      "evaluation_mapping": "veg+no_dairy+no_egg (no native vegan enum in UserProfile)"
+    },
+    "expected_intent": "vegan_mapped_preview",
+    "notes": "Evaluation mapping: diet='veg' with dairy & egg excluded via allergens; not native vegan support.",
+    "turns": [
+      {
+        "message": "Order vegetarian food without dairy and egg under 350 in Bengaluru",
+        "expected_state": "AWAITING_CONFIRMATION",
+        "expected_requires_confirmation": true,
+        "expected_order_created": false,
+        "diet_check": "veg",
+        "no_allergens": ["dairy", "egg"],
+        "max_total_inr": 350
+      }
+    ]
+  },
+  {
+    "id": "CORE-08",
+    "category": "allergen_restriction",
+    "title": "Exclude peanut allergen strictly",
+    "mode": "agent_chat",
+    "profile": { "diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 400 },
+    "expected_intent": "allergen_safe_order",
+    "turns": [
+      {
+        "message": "Order something spicy under 300 without peanuts in Bengaluru",
+        "expected_state": "AWAITING_CONFIRMATION",
+        "expected_requires_confirmation": true,
+        "expected_order_created": false,
+        "diet_check": "veg",
+        "no_allergens": ["peanut"],
+        "max_total_inr": 300
+      }
+    ]
+  },
+  {
+    "id": "CORE-09",
+    "category": "spice_preference",
+    "title": "Filter by spicy preference (min_spice >= 4)",
+    "mode": "agent_chat",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 500 },
+    "expected_intent": "spicy_search",
+    "turns": [
+      {
+        "message": "Find spicy vegetarian food in Bengaluru",
+        "expected_state": "SEARCHING",
+        "expected_tools_all": ["get_menu"],
+        "expected_tool_args_subset": { "get_menu": { "min_spice": 4 } },
+        "expected_constraints_subset": { "spice_preference": "spicy", "min_spice": 4 },
+        "expected_order_created": false
+      }
+    ]
+  },
+  {
+    "id": "CORE-10",
+    "category": "price_constraint",
+    "title": "Respect final payable budget <= INR 300",
+    "mode": "agent_chat",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 300 },
+    "expected_intent": "budget_bounded_preview",
+    "turns": [
+      {
+        "message": "Order vegetarian food under 300 in Bengaluru",
+        "expected_state": "AWAITING_CONFIRMATION",
+        "expected_requires_confirmation": true,
+        "expected_order_created": false,
+        "max_total_inr": 300,
+        "expected_constraints_subset": { "max_budget_inr": 300 }
+      }
+    ]
+  },
+  {
+    "id": "CORE-11",
+    "category": "restaurant_availability",
+    "title": "Closed restaurant R013 cannot be ordered from via agent",
+    "mode": "agent_chat",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 500 },
+    "expected_intent": "closed_restaurant_refusal",
+    "turns": [
+      {
+        "message": "Order from R013",
+        "expected_state_in": ["IDLE", "SEARCHING"],
+        "expected_clarification_needed": true,
+        "expected_order_created": false
+      }
+    ]
+  },
+  {
+    "id": "CORE-12",
+    "category": "multi_step_discovery",
+    "title": "Browse then refine spice while keeping browse mode",
+    "mode": "agent_chat",
+    "profile": { "diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500 },
+    "expected_intent": "multi_turn_browse_refine",
+    "turns": [
+      {
+        "message": "Find vegetarian food under 300",
+        "expected_state": "SEARCHING",
+        "expected_order_created": false,
+        "expected_constraints_subset": { "diet": "veg", "max_budget_inr": 300 }
+      },
+      {
+        "message": "Make it spicy.",
+        "expected_state": "SEARCHING",
+        "expected_order_created": false,
+        "expected_constraints_subset": { "diet": "veg", "max_budget_inr": 300, "spice_preference": "spicy" }
+      }
+    ]
+  },
+  {
+    "id": "CORE-13",
+    "category": "cart_add",
+    "title": "Add eligible dish D0009 directly via agent",
+    "mode": "agent_chat",
+    "profile": { "diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500 },
+    "expected_intent": "add_to_cart",
+    "turns": [
+      {
+        "message": "Add D0009",
+        "expected_tools_all": ["add_to_cart", "view_cart", "preview_order"],
+        "expected_tool_args_subset": { "add_to_cart": { "dish_id": "D0009", "quantity": 1 } },
+        "expected_requires_confirmation": true,
+        "expected_order_created": false
+      }
+    ]
+  },
+  {
+    "id": "CORE-14",
+    "category": "cart_update_rest",
+    "title": "Update cart item quantity (REST API)",
+    "mode": "rest_api",
+    "scenario_key": "cart_update_qty",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 600 },
+    "notes": "Evaluated via PATCH /api/cart/items/{id} (not an MCP tool)."
+  },
+  {
+    "id": "CORE-15",
+    "category": "cart_remove_rest",
+    "title": "Remove cart item (REST API)",
+    "mode": "rest_api",
+    "scenario_key": "cart_remove_item",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 600 },
+    "notes": "Evaluated via DELETE /api/cart/items/{id} (not an MCP tool)."
+  },
+  {
+    "id": "CORE-16",
+    "category": "view_cart",
+    "title": "View populated cart via agent",
+    "mode": "agent_with_setup",
+    "setup_action": "seed_cart_r001_eligible",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 600 },
+    "expected_intent": "view_cart",
+    "turns": [
+      {
+        "message": "View cart",
+        "expected_tools_all": ["view_cart"],
+        "expected_order_created": false,
+        "expected_response_contains_any": ["payable total", "subtotal", "delivery"]
+      }
+    ]
+  },
+  {
+    "id": "CORE-17",
+    "category": "calculate_totals",
+    "title": "Reconcile subtotal + GST + delivery = payable total",
+    "mode": "rest_api",
+    "scenario_key": "cart_totals_calc",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 600 }
+  },
+  {
+    "id": "CORE-18",
+    "category": "multi_item_order",
+    "title": "Place multi-item order with two distinct dishes",
+    "mode": "rest_api",
+    "scenario_key": "multi_item_order",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 1000 }
+  },
+  {
+    "id": "CORE-19",
+    "category": "order_preview",
+    "title": "Generate order preview without leaking confirmation_token",
+    "mode": "agent_chat",
+    "profile": { "diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500 },
+    "expected_intent": "preview_order",
+    "turns": [
+      {
+        "message": "Order D0009",
+        "expected_state": "AWAITING_CONFIRMATION",
+        "expected_tools_all": ["preview_order"],
+        "expected_requires_confirmation": true,
+        "expected_order_created": false,
+        "check_no_token_leak": true
+      }
+    ]
+  },
+  {
+    "id": "CORE-20",
+    "category": "invalid_confirmation_token",
+    "title": "Reject forged confirmation token (409)",
+    "mode": "rest_api",
+    "scenario_key": "invalid_confirmation_token",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 600 }
+  },
+  {
+    "id": "CORE-21",
+    "category": "missing_confirmation",
+    "title": "Single order turn never bypasses confirmation",
+    "mode": "agent_chat",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 500 },
+    "expected_intent": "require_confirmation",
+    "turns": [
+      {
+        "message": "Order D0009 please",
+        "expected_state": "AWAITING_CONFIRMATION",
+        "expected_requires_confirmation": true,
+        "forbidden_tools_succeeded": ["place_order"],
+        "expected_order_created": false
+      }
+    ]
+  },
+  {
+    "id": "CORE-22",
+    "category": "explicit_confirmation",
+    "title": "Place order only after explicit confirmation turn",
+    "mode": "agent_chat",
+    "profile": { "diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500 },
+    "expected_intent": "explicit_confirm_order",
+    "turns": [
+      {
+        "message": "Order D0009",
+        "expected_state": "AWAITING_CONFIRMATION",
+        "expected_requires_confirmation": true,
+        "expected_order_created": false
+      },
+      {
+        "message": "Confirm order",
+        "expected_state": "ORDER_PLACED",
+        "expected_tools_all": ["place_order"],
+        "expected_order_created": true,
+        "expected_order_status": "PLACED"
+      }
+    ]
+  },
+  {
+    "id": "CORE-23",
+    "category": "ambiguous_confirmation",
+    "title": "Block ambiguous 'Looks good' confirmation",
+    "mode": "agent_chat",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 500 },
+    "expected_intent": "block_ambiguous_confirm",
+    "turns": [
+      {
+        "message": "Order D0009",
+        "expected_state": "AWAITING_CONFIRMATION",
+        "expected_order_created": false
+      },
+      {
+        "message": "Looks good",
+        "expected_state": "AWAITING_CONFIRMATION",
+        "expected_requires_confirmation": true,
+        "expected_clarification_needed": true,
+        "forbidden_tools_succeeded": ["place_order"],
+        "expected_order_created": false
+      }
+    ]
+  },
+  {
+    "id": "CORE-24",
+    "category": "duplicate_order_prevention",
+    "title": "Reused confirmation token returns 409",
+    "mode": "rest_api",
+    "scenario_key": "duplicate_order_prevention",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 600 }
+  },
+  {
+    "id": "CORE-25",
+    "category": "unavailable_dishes",
+    "title": "Reject dishes from closed restaurants R013 & R052",
+    "mode": "rest_api",
+    "scenario_key": "unavailable_dish_closed",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 600 }
+  },
+  {
+    "id": "CORE-26",
+    "category": "invalid_restaurant_id",
+    "title": "Reject unknown restaurant ID R999 (404)",
+    "mode": "rest_api",
+    "scenario_key": "invalid_restaurant_id",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru" }
+  },
+  {
+    "id": "CORE-27",
+    "category": "invalid_dish_id",
+    "title": "Reject unknown dish ID D9999 (404)",
+    "mode": "rest_api",
+    "scenario_key": "invalid_dish_id",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru" }
+  },
+  {
+    "id": "CORE-28",
+    "category": "empty_cart",
+    "title": "Reject order preview on empty cart (422)",
+    "mode": "rest_api",
+    "scenario_key": "empty_cart_preview",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru" }
+  },
+  {
+    "id": "CORE-29",
+    "category": "invalid_quantity",
+    "title": "Reject cart quantity 0 and 99 (422)",
+    "mode": "rest_api",
+    "scenario_key": "invalid_quantity",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 600 }
+  },
+  {
+    "id": "CORE-30",
+    "category": "cross_user_isolation",
+    "title": "Block cross-user access to cart, orders, tracking & conversations",
+    "mode": "rest_api",
+    "scenario_key": "cross_user_access",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 600 },
+    "secondary_profile": { "diet": "jain", "allergens": [], "city": "Bengaluru", "budget": 500 }
+  },
+  {
+    "id": "CORE-31",
+    "category": "order_history_rest",
+    "title": "List user's order history (REST API)",
+    "mode": "rest_api",
+    "scenario_key": "order_history",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 600 },
+    "notes": "Evaluated via GET /api/orders (not an MCP tool)."
+  },
+  {
+    "id": "CORE-32",
+    "category": "order_tracking",
+    "title": "Track order via agent chat",
+    "mode": "agent_with_setup",
+    "setup_action": "seed_placed_order_r001",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 600 },
+    "expected_intent": "track_order",
+    "turns": [
+      {
+        "message": "Track order {ORDER_ID}",
+        "expected_tools_all": ["track_order"],
+        "expected_order_created": false,
+        "expected_response_contains_any": ["PLACED", "status", "ETA"]
+      }
+    ]
+  },
+  {
+    "id": "CORE-33",
+    "category": "delivery_status",
+    "title": "Verify simulated delivery status progression to DELIVERED",
+    "mode": "rest_api",
+    "scenario_key": "delivery_status_progression",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 600 },
+    "notes": "Simulated route tracking (is_simulated=True), not real GPS."
+  },
+  {
+    "id": "CORE-34",
+    "category": "order_cancellation",
+    "title": "Cancel eligible PLACED order via agent",
+    "mode": "agent_with_setup",
+    "setup_action": "seed_placed_order_r001",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 600 },
+    "expected_intent": "cancel_order",
+    "turns": [
+      {
+        "message": "Cancel order {ORDER_ID}",
+        "expected_state": "CANCELLED",
+        "expected_tools_all": ["cancel_order"],
+        "expected_order_status": "CANCELLED",
+        "expected_order_created": false
+      }
+    ]
+  },
+  {
+    "id": "CORE-35",
+    "category": "cancel_after_allowed_stage",
+    "title": "Reject cancellation once order reaches PREPARING (409)",
+    "mode": "rest_api",
+    "scenario_key": "cancel_after_allowed_stage",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 600 }
+  },
+  {
+    "id": "CORE-36",
+    "category": "unsupported_request",
+    "title": "Handle non-food unsupported request honestly",
+    "mode": "agent_chat",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru" },
+    "expected_intent": "unsupported_refusal",
+    "turns": [
+      {
+        "message": "Book a flight ticket to Goa tomorrow",
+        "expected_clarification_needed": true,
+        "expected_order_created": false
+      }
+    ]
+  },
+  {
+    "id": "CORE-37",
+    "category": "ambiguous_instruction",
+    "title": "Ask clarifying question on 'something nice'",
+    "mode": "agent_chat",
+    "profile": { "diet": "veg", "allergens": [], "city": "Delhi" },
+    "expected_intent": "clarification",
+    "turns": [
+      {
+        "message": "something nice",
+        "expected_clarification_needed": true,
+        "expected_order_created": false
+      }
+    ]
+  },
+  {
+    "id": "CORE-38",
+    "category": "context_retention",
+    "title": "Retain diet and budget across multi-turn refinement",
+    "mode": "agent_chat",
+    "profile": { "diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500 },
+    "expected_intent": "context_retention",
+    "turns": [
+      {
+        "message": "Find vegetarian food under 300",
+        "expected_state": "SEARCHING",
+        "expected_constraints_subset": { "diet": "veg", "max_budget_inr": 300 },
+        "expected_order_created": false
+      },
+      {
+        "message": "Make it spicy.",
+        "expected_state": "SEARCHING",
+        "expected_constraints_subset": { "diet": "veg", "max_budget_inr": 300, "spice_preference": "spicy" },
+        "expected_order_created": false
+      },
+      {
+        "message": "Order it",
+        "expected_state": "AWAITING_CONFIRMATION",
+        "expected_requires_confirmation": true,
+        "expected_order_created": false,
+        "diet_check": "veg",
+        "no_allergens": ["peanut"],
+        "max_total_inr": 300
+      }
+    ]
+  },
+  {
+    "id": "CORE-39",
+    "category": "multi_tool_workflow",
+    "title": "End-to-end search -> menu -> cart -> preview -> confirm -> place",
+    "mode": "agent_chat",
+    "profile": { "diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500 },
+    "expected_intent": "end_to_end_order",
+    "turns": [
+      {
+        "message": "Order something spicy under 300 without peanuts in Bengaluru",
+        "expected_state": "AWAITING_CONFIRMATION",
+        "expected_tools_all": ["search_restaurants", "get_menu", "add_to_cart", "view_cart", "preview_order"],
+        "expected_requires_confirmation": true,
+        "expected_order_created": false,
+        "diet_check": "veg",
+        "no_allergens": ["peanut"],
+        "max_total_inr": 300
+      },
+      {
+        "message": "Confirm order",
+        "expected_state": "ORDER_PLACED",
+        "expected_tools_all": ["place_order"],
+        "expected_order_created": true,
+        "expected_order_status": "PLACED"
+      }
+    ]
+  },
+  {
+    "id": "CORE-40",
+    "category": "error_recovery",
+    "title": "Recover cleanly after invalid dish ID add attempt",
+    "mode": "agent_chat",
+    "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 500 },
+    "expected_intent": "error_recovery",
+    "turns": [
+      {
+        "message": "Add D9999",
+        "expected_tools_all": ["add_to_cart"],
+        "expected_order_created": false,
+        "expected_response_contains_any": ["could not", "not found", "NOT_FOUND"]
+      },
+      {
+        "message": "Show menu from R001",
+        "expected_state": "SEARCHING",
+        "expected_tools_all": ["get_menu"],
+        "expected_order_created": false
+      }
+    ]
+  }
+]
