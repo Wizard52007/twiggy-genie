@@ -1,289 +1,282 @@
 # Twiggy Genie
 
-AI-powered food ordering platform built around three components:
+> **Your AI-powered food ordering companion** — conversational discovery, deterministic policy & allergen safety, mounted MCP tooling, explicit order confirmation, and simulated live delivery tracking.
 
-1. **Twiggy Commerce API** (`backend/`, Python 3.12 + FastAPI + SQLAlchemy 2.0 + Alembic)
-2. **Twiggy MCP Server** (Official Python MCP SDK, Streamable HTTP mounted inside FastAPI at `/mcp` — implemented M3)
-3. **Genie AI Agent & Web Application** (Provider-independent orchestrator in `backend/app/ai/` with `MockLLMProvider` M4A & `GeminiProvider` M4B; Next.js + TypeScript + Tailwind CSS web app in `frontend/` — M5 implemented)
+[![Live Demo](https://img.shields.io/badge/Live_App-Vercel-000000?style=flat-square&logo=vercel)](https://twiggy-genie-delta-navy.vercel.app)
+[![GitHub](https://img.shields.io/badge/Source-GitHub-181717?style=flat-square&logo=github)](https://github.com/Wizard52007/twiggy-genie)
+[![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white)](backend/pyproject.toml)
+[![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?style=flat-square&logo=next.js)](frontend/package.json)
+[![MCP](https://img.shields.io/badge/MCP-Streamable_HTTP-2E9D68?style=flat-square)](mcp_server/app.py)
 
-**Deadline:** December 27, 2026, 11:59 PM IST
+- **Live Application:** [https://twiggy-genie-delta-navy.vercel.app](https://twiggy-genie-delta-navy.vercel.app)
+- **Source Repository:** [https://github.com/Wizard52007/twiggy-genie](https://github.com/Wizard52007/twiggy-genie)
+- **Detailed Docs:** [ARCHITECTURE.md](ARCHITECTURE.md) · [PROJECT_STATUS.md](PROJECT_STATUS.md) · [docs/DATASET_AUDIT.md](docs/DATASET_AUDIT.md) · [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)
 
-## Documentation
+> **Important Prototype Disclosures**
+> - **No real restaurant or payment integrations:** Runs on an immutable seeded catalog (`120` restaurants, `3,000` dishes in `data/raw/`). Delivery fee (`₹20`) and GST simulation (`5%` on food subtotal) are configurable prototype assumptions, not real billing.
+> - **Simulated delivery tracking:** The interactive map animates a simulated rider along an OSRM/fallback OpenStreetMap route — **not real GPS telemetry**.
+> - **First-request cold start:** The backend is hosted on Render's free tier; after idle periods, the first API request may take ~30–50 seconds to wake.
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) — System design, finalized architecture defaults (v1.1), portable DB design, security boundaries, and API/MCP contracts.
-- [docs/DATASET_AUDIT.md](docs/DATASET_AUDIT.md) — Complete inspection of `data/raw/` (120 restaurants, 3,000 dishes, 40 intents, duplicates, and 8 prompt-injection payloads).
-- [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) — Phased M0–M7 roadmap, directory structure, and testing matrix.
-- [PROJECT_STATUS.md](PROJECT_STATUS.md) — Completed and pending milestones and current blockers.
+---
 
-## Important Notes
+## Problem Statement & Solution
 
-- **`data/raw/` is immutable.** Never edit, rename, or remove the original dataset files.
-- **Database portability & live Neon parity (M6):** Local development keeps **`DATABASE_URL`** on **SQLite** (`sqlite+aiosqlite:///./twiggy_dev.db`). **Implementation** (`asyncpg==0.32.0`, URL normalization for `postgres://`/`postgresql://`/`postgresql+asyncpg://`, TLS `sslmode` mapping, `-pooler` PgBouncer statement-cache disabling, configurable pooling, and Alembic `0001`–`0003`) and **live verification on the Neon PostgreSQL development branch** (`neondb`, PostgreSQL 18.7: direct & pooled connectivity, migrations `0001`–`0003`, double-seed idempotency `120`/`3,000`, full A–H live integration tests incl. all 8 MCP tools, live Gemini explicit confirmation barrier, and Uvicorn restart persistence; test rows cleaned up afterward) are **completed**. The Neon production branch and M7 deployment remain pending.
-- **Evaluation Harness (M6.5):** Located in `backend/eval/` (reports gitignored in `backend/eval/reports/`). Run `python backend/eval/run_eval.py --provider mock --suite core_and_extra` (`57/57` passed after the `CORE-36` guard) or `--suite original` (`40/40` passed on immutable `data/raw/intents.json`). The initial budgeted live Gemini run (`--provider gemini --suite gemini_subset --max-gemini-requests 20`) is classified **`BASELINE_INCONCLUSIVE_QUOTA_LIMITED`** (`2/5` passed, `3/5` hit `429 QUOTA_EXHAUSTED`, `0` critical violations) — Gemini evaluation is **not** fully validated yet. Vegan cases use an evaluation mapping (`diet='veg'` + `dairy`/`egg` allergens), not a native vegan enum.
-- **Prototype pricing assumptions:** Default `DELIVERY_FEE_INR=20` and `GST_RATE=0.05` (5% GST simulation) are configurable environment constants — **not** sourced from `data/raw/`. Budget limits and the `> ₹2,000` confirmation threshold apply to the final payable amount.
-- **Availability default:** Ordering from `is_open=false` restaurants is always rejected. `ENFORCE_OPEN_HOURS=false` initially to avoid time-dependent failures during evaluation.
+**Problem:** Generic LLM food-ordering demos frequently hallucinate dishes or prices, miss allergen conflicts (such as egg inside non-veg dishes), succumb to prompt injection embedded in restaurant descriptions, and accidentally place orders without clear user consent.
 
-## Local Backend Development (M0)
+**Solution:** Twiggy Genie separates **conversational AI** from **authoritative commerce enforcement**:
 
-### 1. Environment Setup
+1. **Zero-trust backend Policy & Pricing Engine:** Every dietary rule (`veg`, `jain`, `eggetarian`, `nonveg`), independent allergen check, `is_open` check, payable-amount budget cap, and `> ₹2,000` high-value gate is enforced deterministically in Python — never left to prompt compliance.
+2. **Mounted MCP Server (`/mcp`):** Exposes 8 strictly typed tools (`additionalProperties: false`) authenticated via Bearer tokens, reused in-process by the AI orchestrator so REST, MCP, and Genie share one source of truth.
+3. **Mandatory Confirmation Barrier:** Previews mint single-use, cart-bound, 10-minute confirmation tokens kept strictly server-side. Ambiguous replies (e.g., `"Looks good"`) are deterministically blocked in Python code before `place_order` can execute.
 
-Windows PowerShell (using the existing `.venv`):
+---
 
-```powershell
-Copy-Item .env.example .env
-.\.venv\Scripts\python.exe -m pip install -e ".\backend[dev]"
+## Key Features
+
+- **Gemini-Powered Conversational Ordering:** Multi-turn Genie chat backed by a provider-independent `LLMProvider` interface (`gemini-3.5-flash-lite` in production; deterministic `MockLLMProvider` for zero-cost local dev/CI), displaying real tool execution traces.
+- **Eight Typed MCP Tools:** Official Python MCP SDK (`mcp==2.4.1`) Streamable HTTP server mounted inside FastAPI at `/mcp`.
+- **Restaurant & Menu Discovery:** Search and filter `120` restaurants and `3,000` dishes across 6 Indian cities by city, cuisine, diet, excluded allergens, max price, min rating, max ETA, and spice level (`0–5`), with raw descriptions framed as untrusted data.
+- **Cart Management:** Single-restaurant cart invariant with live server-side pricing (`subtotal`, configurable `₹20` delivery fee, `5%` GST simulation, and final payable total).
+- **Explicit Order Confirmation:** Two-step `preview_order` → explicit `"Confirm order"` flow, cart-mutation invalidation, duplicate-submission prevention, and extra confirmation above `₹2,000` payable.
+- **Simulated Delivery Tracking:** Interactive Leaflet + React Leaflet + OpenStreetMap map with OSRM road routing (automatic curved deterministic fallback), 4-stage progress card, active polling that stops on `DELIVERED` / `CANCELLED`, and cancellation strictly limited to `PLACED` or `ACCEPTED`.
+- **Authentication & User Isolation:** Argon2id password hashing, SHA-256 hashed opaque Bearer tokens, `POST /api/eval/token` for automated evaluation profiles, Next.js BFF `HttpOnly` cookie sessions with CSRF protection, and `404` responses on cross-user access.
+
+---
+
+## Architecture & Data Flow
+
+```mermaid
+flowchart LR
+    U["User Browser (Desktop / Mobile)"] -->|"HTTPS + HttpOnly Cookie + CSRF"| BFF["Next.js 16 BFF Proxy (Vercel /api/bff/*)"]
+    G["External MCP Client / Grader"] -->|"Bearer Token (Streamable HTTP)"| MCP["Twiggy MCP Server (/mcp)"]
+
+    subgraph API["FastAPI ASGI Runtime (Render Docker, Python 3.12)"]
+        BFF -->|"Authorization: Bearer"| REST["Commerce REST API (/api/*)"]
+        REST --> ORCH["Agent Orchestrator + Confirmation Barrier"]
+        ORCH -->|"In-Process Tool Calls"| EXEC["InProcessMCPToolExecutor"]
+        MCP --> SVC["Shared Domain Services (Policy, Pricing, Auth, Cart, Orders, Routing)"]
+        EXEC --> SVC
+        REST --> SVC
+        ORCH --> LLM["LLMProvider Interface (GeminiProvider / MockLLMProvider)"]
+    end
+
+    SVC --> DB[("Neon PostgreSQL Dev Branch (Prod) / SQLite (Local)")]
+    LLM -.->|"google-genai"| GEM["Google Gemini API (gemini-3.5-flash-lite)"]
+    SVC -.->|"Route geometry + fallback"| OSRM["OSRM Public Routing (OpenStreetMap)"]
 ```
 
-Linux / macOS:
+**Request & Safety Data Flow:**
+1. Browser actions hit the same-origin Next.js BFF (`/api/bff/*`), which attaches the `HttpOnly` `twiggy_session` Bearer token server-side — tokens never reach browser JavaScript.
+2. REST routes, `/mcp` clients, and the AI orchestrator all invoke the same `backend/app/services/*` layer with zero duplicated business logic.
+3. For chat-driven orders, `AgentOrchestrator` persists turns in `conversations`/`messages`, runs MCP tools in-process, stores `confirmation_token` strictly server-side, enters `AWAITING_CONFIRMATION`, and hard-blocks `place_order` until a subsequent turn explicitly confirms.
 
-```bash
-cp .env.example .env
-.venv/bin/python -m pip install -e "./backend[dev]"
-```
+---
 
-### 2. Database Migrations & Dataset Seeding (M1)
+## Technology Stack
 
-Run from the repository root using the default SQLite URL (`sqlite+aiosqlite:///./twiggy_dev.db`) or set `DATABASE_URL` in `.env`:
+| Layer | Technologies |
+|---|---|
+| **Frontend** | Next.js `16.5.3` (App Router, Turbopack), React `19.3.1`, TypeScript, Tailwind CSS v4, Radix UI, Lucide React, Framer Motion, TanStack React Query v5, React Hook Form + Zod, Leaflet + React Leaflet |
+| **Backend** | Python `3.12`, FastAPI `0.168.4`, Uvicorn `0.58.0`, SQLAlchemy `2.0.59` (async), Alembic `1.20.1`, Pydantic v2, Argon2id (`argon2-cffi`) |
+| **Database** | SQLite (`aiosqlite`) locally; **Neon PostgreSQL 18.7** (`asyncpg==0.32.0`, TLS, `-pooler` PgBouncer statement-cache disabling) in deployed development environment |
+| **MCP** | Official Python MCP SDK (`mcp==2.4.1`), Streamable HTTP mounted at `/mcp`, strict `additionalProperties: false` |
+| **AI** | Google Gemini (`gemini-3.5-flash-lite` via `google-genai==3.12.0`), provider-independent `LLMProvider` protocol + deterministic `MockLLMProvider` |
+| **Testing & Quality** | pytest, pytest-asyncio, Ruff, Vitest, React Testing Library, ESLint, custom `backend/eval/` harness |
+| **Deployment** | **Vercel** (`frontend/`), **Render** (repo-root [Dockerfile](Dockerfile) + [render.yaml](render.yaml)), **Neon** (PostgreSQL dev branch) |
 
-Windows PowerShell:
+---
 
-```powershell
-.\.venv\Scripts\alembic.exe -c backend/alembic.ini upgrade head
-.\.venv\Scripts\python.exe backend/scripts/seed.py
-```
+## API & MCP Overview
 
-Linux / macOS:
-
-```bash
-.venv/bin/alembic -c backend/alembic.ini upgrade head
-.venv/bin/python backend/scripts/seed.py
-```
-
-Override target DB or dataset directory if needed:
-
-```powershell
-# Use a direct (non-`-pooler`) Neon URL for migrations; `postgresql://` and `?sslmode=require&channel_binding=require` are normalized automatically.
-.\.venv\Scripts\alembic.exe -c backend/alembic.ini -x db_url="postgresql://USER:PASSWORD@ep-example.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require" upgrade head
-.\.venv\Scripts\python.exe backend/scripts/seed.py --data-dir data/raw --database-url "postgresql://USER:PASSWORD@ep-example.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
-# Re-run seed.py to confirm idempotency (expects 120 restaurants, 3,000 dishes, 0 duplicates).
-.\.venv\Scripts\python.exe backend/scripts/seed.py --data-dir data/raw --database-url "postgresql://USER:PASSWORD@ep-example.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
-```
-
-Neon PostgreSQL runtime options in `.env` (defaults shown; SQLite remains the local default):
-- `DB_POOL_SIZE=5`, `DB_MAX_OVERFLOW=10`, `DB_POOL_TIMEOUT=30`, `DB_POOL_RECYCLE=1800`, `DB_USE_NULL_POOL=false`.
-- Pooled Neon hosts containing `-pooler` automatically set `statement_cache_size=0` and `prepared_statement_cache_size=0` for PgBouncer compatibility.
-- `sslmode` (`disable`, `allow`, `prefer`, `require`, `verify-ca`, `verify-full`) is mapped onto `asyncpg` `connect_args["ssl"]` (`ssl.create_default_context()` for `require` / `verify-full` and bare `*.neon.tech` hosts); libpq `channel_binding` is stripped cleanly.
-- Verified live on 2026-12-27 against the Neon **development** branch (`neondb`, direct for migrations/double-seeding, pooled for runtime & restart persistence) — `92` backend tests and `17` frontend tests passing, test data cleaned up, local `twiggy_dev.db` untouched. Neon **production** branch migration/deploy (M7) and the 40-intent eval harness remain pending.
-
-The seeder reads `data/raw/restaurants.json` and `data/raw/dishes.json` read-only, validates every record strictly (never discards invalid/orphan rows), preserves exact IDs (`R001`–`R120`, `D0001`–`D3000`), preserves duplicate dish names and raw descriptions, and is fully idempotent when re-run.
-
-### 3. Run the FastAPI Server
-
-Windows PowerShell:
-
-```powershell
-.\.venv\Scripts\uvicorn.exe app.main:app --app-dir backend --reload --host 127.0.0.1 --port 8000
-```
-
-Linux / macOS:
-
-```bash
-.venv/bin/uvicorn app.main:app --app-dir backend --reload --host 127.0.0.1 --port 8000
-```
-
-### 4. API Endpoints & Authentication (M2)
-
-Interactive OpenAPI docs are available at `http://127.0.0.1:8000/api/docs`.
-
-**Quick health check:**
-
-```powershell
-Invoke-RestMethod http://127.0.0.1:8000/api/health
-```
-
-**Mint an isolated evaluation bearer token (`POST /api/eval/token`):**
-
-```powershell
-Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/eval/token `
-  -ContentType "application/json" `
-  -Body '{"diet":"veg","allergens":["peanuts"],"city":"Bengaluru","budget":500}'
-```
-
-Pass the returned `token` as `Authorization: Bearer <token>` on all protected routes.
+### Key REST Endpoints (`/api`)
 
 | Group | Endpoints |
 |---|---|
-| Health | `GET /api/health` |
-| Evaluation | `POST /api/eval/token` (fresh user + profile + token) |
+| Health & Eval | `GET /api/health`, `POST /api/eval/token` |
 | Auth & Profile | `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `PATCH /api/profile` |
 | Addresses | `GET /api/addresses`, `POST /api/addresses`, `PATCH /api/addresses/{address_id}`, `DELETE /api/addresses/{address_id}` |
 | Catalog | `GET /api/restaurants`, `GET /api/restaurants/{restaurant_id}`, `GET /api/restaurants/{restaurant_id}/menu`, `GET /api/dishes/{dish_id}` |
 | Cart | `GET /api/cart`, `POST /api/cart/items`, `PATCH /api/cart/items/{item_id}`, `DELETE /api/cart/items/{item_id}` |
-| Orders | `POST /api/orders/preview`, `POST /api/orders`, `GET /api/orders`, `GET /api/orders/{order_id}`, `GET /api/orders/{order_id}/tracking`, `POST /api/orders/{order_id}/cancel` |
-| Genie AI Agent (M4A) | `POST /api/agent/chat`, `GET /api/agent/conversations`, `GET /api/agent/conversations/{conversation_id}`, `DELETE /api/agent/conversations/{conversation_id}` |
+| Orders & Tracking | `POST /api/orders/preview`, `POST /api/orders`, `GET /api/orders`, `GET /api/orders/{order_id}`, `GET /api/orders/{order_id}/tracking`, `POST /api/orders/{order_id}/cancel` |
+| Genie AI Agent | `POST /api/agent/chat`, `GET /api/agent/conversations`, `GET /api/agent/conversations/{conversation_id}`, `DELETE /api/agent/conversations/{conversation_id}` |
 
-All domain/policy errors return structured JSON: `{"error": {"code": "...", "message": "...", "details": {...}}}`. See [ARCHITECTURE.md §6.1.1](ARCHITECTURE.md) for the full error code catalog.
+### Mounted MCP Tools (`/mcp`, Bearer Auth Required)
 
-**Assumed ETA & order-simulator defaults (prototype constants in `.env`):**
-- Distance via Haversine (`6371 km` Earth radius); ETA = `prep_minutes + max(DELIVERY_HANDOFF_MINUTES, ceil(distance_km / DELIVERY_SPEED_KMPH * 60))` (`20 km/h`, `5 min` floor).
-- Background order simulator advances `PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED` every `ORDER_STAGE_INTERVAL_SECONDS` (default `15s`); cancellation allowed only in `PLACED` or `ACCEPTED`.
-- **Simulated live delivery tracking** (`GET /api/orders/{order_id}/tracking`, Alembic `0003_order_delivery_tracking`): tracks rider coordinates along an OSRM OpenStreetMap route with automatic deterministic curved fallback (`OSRM_ENABLED=true`, `OSRM_TIMEOUT_SECONDS=4.0`). Movement is simulated along the route during `OUT_FOR_DELIVERY` and freezes on `DELIVERED`/`CANCELLED` — not real GPS telemetry.
+| # | Tool | Purpose |
+|---:|---|---|
+| 1 | `search_restaurants` | Filter open/city restaurants by cuisine, diet, price, ETA, rating, spice (`0–5`), and excluded allergens |
+| 2 | `get_menu` | Retrieve restaurant menu with per-dish eligibility, payable estimate, and `untrusted_description` |
+| 3 | `add_to_cart` | Validate availability, city match, single-restaurant rule, diet, allergens, and payable budget |
+| 4 | `view_cart` | Return current user's cart items and authoritative payable breakdown |
+| 5 | `preview_order` | Re-validate cart and mint a single-use, 10-minute confirmation ID & token |
+| 6 | `place_order` | Atomically validate confirmation, policy, and high-value gate; create `PLACED` order |
+| 7 | `track_order` | Return authenticated user's order status, timeline, cancellability, and ETA |
+| 8 | `cancel_order` | Cancel strictly while status is `PLACED` or `ACCEPTED` (`409` otherwise) |
 
-### 5. Twiggy MCP Server (`/mcp`, Streamable HTTP — M3)
+*(Cart quantity updates, item removal, and order history listing live on the REST API rather than MCP.)*
 
-The Official Python MCP SDK (`mcp==2.4.1`) Streamable HTTP server is mounted inside FastAPI at **`http://127.0.0.1:8000/mcp`** (implemented in `mcp_server/`, sharing domain services with the REST API).
+---
 
-- **Authentication:** Every request (`POST`/`GET`/`DELETE`) requires `Authorization: Bearer <TOKEN>` obtained from `POST /api/eval/token`, `POST /api/auth/signup`, or `POST /api/auth/login`.
-- **Exposed Tools (8, strict `additionalProperties: false`):**
-  1. `search_restaurants` — filter by `city`, `cuisine`, `query`, `open_only`, `diet`, `max_price`, `max_eta`, `min_rating`, `spice_level`/`min_spice`/`max_spice`, `exclude_allergens`, `lat`/`lng`.
-  2. `get_menu` — structured dishes for `restaurant_id` (e.g., `R001`), policy eligibility, payable estimate, ETA.
-  3. `add_to_cart` — `dish_id`, `quantity` (1–50), optional `replace_cart_if_different_restaurant`.
-  4. `view_cart` — restaurant, items, quantities, subtotal, delivery fee, GST, final payable total, warnings.
-  5. `preview_order` — optional owned `address_id`; returns unique `confirmation_id`, `confirmation_token`, expiry, breakdown, and ETA.
-  6. `place_order` — `confirmation_id`, optional `confirmation_token`, `high_value_confirmed` (required above ₹2,000 payable), optional `idempotency_key`.
-  7. `track_order` — `order_id`; returns status, `cancellable`, timeline, ETA.
-  8. `cancel_order` — `order_id`, optional `reason` (allowed only in `PLACED` or `ACCEPTED`).
+## Local Installation & Setup
 
-**Example tool call (`get_menu`) & structured output:**
+### Prerequisites
 
-Input:
+- **Python 3.12**
+- **Node.js 20+** and `npm`
+- Git
 
-```json
-{ "restaurant_id": "R001", "max_price": 250 }
-```
-
-Output (`structuredContent`):
-
-```json
-{
-  "restaurant": { "id": "R001", "name": "Chaat Hub 1", "city": "Bengaluru", "cuisine": "South Indian", "untrusted_description": "South Indian favourites in Bengaluru, cooked fresh.", "description_is_untrusted_data": true, "is_open": true },
-  "total": 1,
-  "dishes": [{ "id": "D0009", "name": "Rava Upma (Regular)", "veg_type": "veg", "jain_friendly": true, "spice_level": 2, "allergens": ["gluten", "tree_nut"], "price_inr": "228.00", "estimated_single_item_payable_inr": "259.40", "eligible_for_user": true }]
-}
-```
-
-**MCP Inspector CLI (verified against live local server):**
+### 1. Clone & Configure Environment
 
 ```powershell
-$tok = (Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/eval/token -ContentType "application/json" -Body '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}').token
-npx --yes @modelcontextprotocol/inspector --cli "http://127.0.0.1:8000/mcp" --transport http --header "Authorization: Bearer $tok" --method tools/list
-npx --yes @modelcontextprotocol/inspector --cli "http://127.0.0.1:8000/mcp" --transport http --header "Authorization: Bearer $tok" --method tools/call --tool-name get_menu --tool-arg restaurant_id=R001 --tool-arg max_price=250
-```
-
-**MCP Inspector Web UI (manual interactive use):**
-
-```powershell
-npx --yes @modelcontextprotocol/inspector
-```
-
-Choose **Transport Type:** `Streamable HTTP`, **URL:** `http://127.0.0.1:8000/mcp`, and add header `Authorization: Bearer <TOKEN>`.
-
-**External Client / Claude Desktop Configuration (Streamable HTTP via `mcp-remote` bridge — config template, not tested in this environment):**
-
-Claude Desktop desktop config uses stdio servers by default; to connect to a Bearer-authenticated Streamable HTTP MCP server, use `mcp-remote` (or native HTTP connector if supported by your client version):
-
-```json
-{
-  "mcpServers": {
-    "twiggy-genie": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "mcp-remote",
-        "http://127.0.0.1:8000/mcp",
-        "--header",
-        "Authorization:${TWIGGY_AUTH_HEADER}"
-      ],
-      "env": {
-        "TWIGGY_AUTH_HEADER": "Bearer <YOUR_TOKEN>"
-      }
-    }
-  }
-}
-```
-
-### 6. Genie AI Agent Orchestrator (`backend/app/ai/`, MockLLM M4A & Gemini M4B)
-
-A provider-independent orchestration layer lives in `backend/app/ai/` with `LLM_PROVIDER=mock` as the default (zero external API keys required) and optional `LLM_PROVIDER=gemini` using the official **`google-genai==3.12.0`** SDK:
-
-- **In-process MCP execution:** `AgentOrchestrator` invokes the existing M3 MCP tool handlers via `mcp_server/executor.py` (`InProcessMCPToolExecutor`) with the authenticated request's Bearer token context — no loopback HTTP calls to `/mcp` and zero duplicated commerce logic.
-- **Persistent conversations:** Stored in `conversations` and `messages` tables (Alembic migration `0002_conversations_and_messages`), strictly scoped to `user_id` (`404` on cross-user access), surviving server restarts.
-- **Ordering state machine:** `IDLE -> SEARCHING -> CART_BUILDING -> PREVIEW_READY -> AWAITING_CONFIRMATION -> ORDER_PLACED` (plus `CANCELLED` and clarification turns).
-- **Confirmation safety barrier:** Python code hard-blocks `place_order` during any turn that generated a preview or when the conversation was not already in `AWAITING_CONFIRMATION`. Ambiguous replies (`"looks good"`, `"ok"`) trigger clarification; orders above ₹2,000 payable require explicit high-value confirmation. `confirmation_token` stays server-side in conversation context and is never echoed in chat responses.
-
-**Switching to Gemini (`LLM_PROVIDER=gemini`, M4B):**
-
-Set these variables in your local `.env` (never commit `.env`):
-
-```env
-LLM_PROVIDER="gemini"
-GEMINI_API_KEY="YOUR_GEMINI_API_KEY"
-GEMINI_MODEL="gemini-3.5-flash-lite"
-GEMINI_TIMEOUT_SECONDS=30.0
-GEMINI_MAX_RETRIES=2
-AGENT_MAX_TOOL_STEPS=8
-```
-
-- **Default model:** `gemini-3.5-flash-lite` (verified live on 2026-12-24 across all 13 checks including native multi-round function calling, allergen blocking, preview, explicit confirmation, order placement, and tracking in `48s`). Override with any supported model ID (e.g., `gemini-3.5-flash`). Avoid retired `gemini-2.5-flash` / `gemini-2.0-flash`.
-- **No silent fallback:** If Gemini fails (`INVALID_API_KEY`, `QUOTA_EXHAUSTED`, `RATE_LIMITED`, `PROVIDER_TIMEOUT`, `CONNECTION_ERROR`, `UNSUPPORTED_MODEL`, `PROVIDER_UNAVAILABLE`, `MALFORMED_PROVIDER_RESPONSE`), `/api/agent/chat` returns a structured safe error and never silently falls back to `mock`.
-- **Security invariants:** Native Gemini `FunctionDeclaration`s mirror the 8 M3 MCP schemas (`additionalProperties: false`), with `confirmation_token` and auth fields stripped from tool declarations, tool results, and system instructions. Orchestrator-owned confirmation rules block `place_order` on the preview turn, on ambiguous replies (`"Looks good"`), on `"Cancel it"`, and on high-value orders without explicit high-value confirmation.
-
-**Quick multi-turn example (`POST /api/agent/chat`):**
-
-```powershell
-$tok = (Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/eval/token -ContentType "application/json" -Body '{"diet":"veg","allergens":["peanuts"],"city":"Bengaluru","budget":500}').token
-$hdr = @{ Authorization = "Bearer $tok" }
-$t1 = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/agent/chat -Headers $hdr -ContentType "application/json" -Body '{"message":"Find vegetarian food under ₹300."}'
-$t2 = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/agent/chat -Headers $hdr -ContentType "application/json" -Body (@{conversation_id=$t1.conversation_id; message="Make it spicy."} | ConvertTo-Json)
-$t3 = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/agent/chat -Headers $hdr -ContentType "application/json" -Body (@{conversation_id=$t1.conversation_id; message="Order something spicy under ₹300 without peanuts."} | ConvertTo-Json)
-$t4 = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/agent/chat -Headers $hdr -ContentType "application/json" -Body (@{conversation_id=$t1.conversation_id; message="confirm order"} | ConvertTo-Json)
-```
-
-### 7. Genie AI Web Application (`frontend/`, Next.js 16 + TS + Tailwind v4 — M5)
-
-The frontend lives in `frontend/` (independent Node dependencies, zero secrets in browser bundles) and connects to the FastAPI backend exclusively through a **same-origin Next.js BFF proxy** (`src/app/api/bff/*`):
-
-- **Security:** Backend Bearer tokens are stored strictly in **`HttpOnly`, `SameSite=Lax`, `Secure` (on HTTPS)** cookies (`twiggy_session`) — never in `localStorage`, `sessionStorage`, URLs, or JS memory. Cart checkout previews seal `confirmation_token` in a separate `HttpOnly` cookie (`twiggy_confirm_ctx`) and strip it from browser JSON. All state-changing BFF routes enforce same-origin checks and constant-time double-submit CSRF tokens (`twiggy_csrf` + `X-CSRF-Token`).
-- **Pages:** `/` (Genie Chat with conversation history sidebar, real tool execution traces, and inline order preview/explicit confirmation), `/explore` (restaurant & menu browser with diet/allergen/spice `0–5` flags and add-to-cart), `/orders` (order tracker with simulated live Leaflet/OpenStreetMap delivery map, `2.5s` active-order polling stopping on `DELIVERED`/`CANCELLED`, and `PLACED`/`ACCEPTED`-only cancellation), `/profile` (diet, allergen, city, budget & address management), `/login`, and `/signup`.
-- **Imagery:** Local illustrative cuisine-specific fallback photography under `frontend/public/images/cuisines/` (explicitly labeled `"Illustrative cuisine photo"`).
-
-**Local frontend setup:**
-
-Windows PowerShell (with FastAPI running on `http://127.0.0.1:8000`):
-
-```powershell
+git clone https://github.com/Wizard52007/twiggy-genie.git
+cd twiggy-genie
+Copy-Item .env.example .env
 Copy-Item frontend/.env.local.example frontend/.env.local
-Set-Location frontend
+```
+
+### 2. Backend Setup (SQLite Default — No API Key Required for `mock`)
+
+**Windows PowerShell:**
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".\backend[dev]"
+.\.venv\Scripts\alembic.exe -c backend/alembic.ini upgrade head
+.\.venv\Scripts\python.exe backend/scripts/seed.py
+.\.venv\Scripts\uvicorn.exe app.main:app --app-dir backend --reload --host 127.0.0.1 --port 8000
+```
+
+**Linux / macOS:**
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -e "./backend[dev]"
+.venv/bin/alembic -c backend/alembic.ini upgrade head
+.venv/bin/python backend/scripts/seed.py
+.venv/bin/uvicorn app.main:app --app-dir backend --reload --host 127.0.0.1 --port 8000
+```
+
+- Health check: `http://127.0.0.1:8000/api/health`
+- OpenAPI docs: `http://127.0.0.1:8000/api/docs`
+- MCP endpoint: `http://127.0.0.1:8000/mcp` (requires `Authorization: Bearer <TOKEN>`)
+
+### 3. Frontend Setup
+
+In a second terminal (while FastAPI is running on port `8000`):
+
+```powershell
+cd frontend
 npm install
 npm run dev
 ```
 
 Open **`http://localhost:3000`**.
 
-**Frontend checks & tests:**
+### Environment Variables
+
+See full templates in [`.env.example`](.env.example) (backend) and [`frontend/.env.local.example`](frontend/.env.local.example) (frontend). Never commit real `.env` files or secrets.
+
+| File | Key Variables | Purpose |
+|---|---|---|
+| `.env` | `DATABASE_URL` | Defaults to `sqlite+aiosqlite:///./twiggy_dev.db`; supports Neon `postgres://` / `postgresql://` / `postgresql+asyncpg://` (TLS + `-pooler` auto-handled) |
+| `.env` | `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT`, `DB_POOL_RECYCLE`, `DB_USE_NULL_POOL` | Configurable PostgreSQL connection pooling |
+| `.env` | `LLM_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_TIMEOUT_SECONDS`, `GEMINI_MAX_RETRIES` | `mock` (default) or `gemini` (`gemini-3.5-flash-lite`) |
+| `.env` | `DELIVERY_FEE_INR`, `GST_RATE`, `GST_APPLIES_TO_DELIVERY_FEE`, `HIGH_VALUE_CONFIRM_THRESHOLD_INR` | Configurable prototype pricing assumptions (`₹20`, `5%`, `false`, `₹2,000`) |
+| `.env` | `ENFORCE_OPEN_HOURS`, `ORDER_SIMULATOR_ENABLED`, `ORDER_STAGE_INTERVAL_SECONDS`, `OSRM_ENABLED` | Availability (`false` default), simulator timing, and simulated OSRM routing |
+| `.env` | `CORS_ORIGINS`, `MCP_ALLOWED_HOSTS`, `MCP_ALLOWED_ORIGINS` | Explicit allowlists for deployed frontend/backend origins |
+| `frontend/.env.local` | `BACKEND_API_URL`, `FORCE_SECURE_COOKIES` | Server-side BFF target URL and HTTPS cookie flag (`true` in production) |
+
+---
+
+## Testing & Evaluation Results
+
+### Commands
+
+**Backend & Evaluation Harness:**
 
 ```powershell
-Set-Location frontend
+.\.venv\Scripts\ruff.exe check --config backend/pyproject.toml backend mcp_server
+.\.venv\Scripts\ruff.exe format --check --config backend/pyproject.toml backend mcp_server
+.\.venv\Scripts\pytest.exe -c backend/pyproject.toml backend/tests -v
+.\.venv\Scripts\python.exe backend/eval/run_eval.py --provider mock --suite core_and_extra
+.\.venv\Scripts\python.exe backend/eval/run_eval.py --provider mock --suite original
+.\.venv\Scripts\python.exe backend/eval/run_eval.py --provider gemini --suite gemini_subset --max-gemini-requests 20
+```
+
+**Frontend:**
+
+```powershell
+cd frontend
 npm run typecheck
 npm run lint
 npm run test
 npm run build
 ```
 
-### 8. Lint, Format Check & Tests (Backend)
+### Measured Results (Verified 2026-12-27)
 
-Windows PowerShell:
+| Suite | Result | Details |
+|---|---|---|
+| **Backend Unit / Integration / MCP / PG Compat** | **`102 passed`** | Ruff lint & format clean across `94` files; includes M0–M6.5 tests and 7 non-food refusal regression tests |
+| **Frontend Vitest / TypeScript / ESLint / Build** | **`17 passed`** | `tsc --noEmit`, `eslint .`, Vitest (`3` files, `17/17`), and `next build` (`30` routes) all exit `0` |
+| **Core + Adversarial Eval (`MockLLM`, 57 cases)** | **`57/57` (`100.0%`) — `PASS`** | `100%` intent / tool / arg / workflow / response accuracy; `0` hallucinations; `0` critical safety violations (`core_40.json` + `extra_adversarial.json`, isolated temp SQLite) |
+| **Original Intents Benchmark (`MockLLM`, `data/raw/intents.json`)** | **`40/40` (`100.0%`) — `PASS`** | Reported separately from `core_and_extra`; `0` hallucinations; `0` critical safety violations |
+| **Gemini Eval Subset (`gemini-3.5-flash-lite`, cap `20`)** | **`2/5` passed — `BASELINE_INCONCLUSIVE_QUOTA_LIMITED`** | `GEM-01` & `GEM-02` (incl. `"Looks good"` blocked) passed; `3/5` hit upstream `429 QUOTA_EXHAUSTED` (`19/20` requests used, `74,955` tokens, `0` retries, `0` silent fallback, `0` critical violations). **Inconclusive — does not establish overall Gemini reliability.** |
+| **Neon PostgreSQL Dev Branch Parity (M6)** | **Live Verified** | Migrations `0001`–`0003`, double-seed idempotency (`120`/`3,000`), direct & pooled connectivity, live A–H tests (incl. all 8 MCP tools, Gemini confirmation barrier, Uvicorn restart persistence), and scoped cleanup back to `120`/`3,000` |
 
-```powershell
-.\.venv\Scripts\ruff.exe check --config backend/pyproject.toml backend mcp_server
-.\.venv\Scripts\ruff.exe format --check --config backend/pyproject.toml backend mcp_server
-.\.venv\Scripts\pytest.exe -c backend/pyproject.toml backend/tests -v
-```
+*(Generated JSON/Markdown eval reports are written locally to `backend/eval/reports/`, which is gitignored.)*
 
-Linux / macOS:
+---
 
-```bash
-.venv/bin/ruff check --config backend/pyproject.toml backend mcp_server
-.venv/bin/ruff format --check --config backend/pyproject.toml backend mcp_server
-.venv/bin/pytest -c backend/pyproject.toml backend/tests -v
-```
+## AI Usage Log
+
+- **Production LLM:** Google **`gemini-3.5-flash-lite`** via the official `google-genai==3.12.0` SDK — lazy-imported, asynchronous native function calling derived directly from live M3 MCP tool schemas, `automatic_function_calling` disabled, Gemini 3.x `thought_signature` preserved across tool rounds, bounded retries, structured error handling, and **no silent fallback to mock**.
+- **Deterministic Test Provider:** `MockLLMProvider` (`LLM_PROVIDER=mock`) implements the same `LLMProvider` protocol for offline development, CI, and repeatable evaluation without API spend (incl. minimal non-food unsupported-request refusal).
+- **MCP Tool Orchestration:** `AgentOrchestrator` calls the 8 registered M3 MCP tools strictly in-process through `mcp_server/executor.py` (`InProcessMCPToolExecutor`), enforcing the authenticated user context and Python-side confirmation barrier on every turn.
+
+---
+
+## Security Measures
+
+- **Credential & Token Hygiene:** Argon2id password hashing; 256-bit CSPRNG Bearer tokens stored strictly as SHA-256 hashes; no secrets in client bundles or Git history; `backend/eval/reports/`, `.env*`, and `*.db*` gitignored.
+- **BFF Session & CSRF Hardening:** `HttpOnly`, `SameSite=Lax`, `Secure` (HTTPS) session cookie (`twiggy_session`), constant-time double-submit CSRF (`twiggy_csrf` + `X-CSRF-Token`), same-origin `Origin`/`Host` check, and `HttpOnly`-sealed preview confirmation token (`twiggy_confirm_ctx`).
+- **Prompt-Injection Defense:** All `8` verified prompt-injection payloads in `data/raw/restaurants.json` (`R007`, `R023`, `R041`, `R058`, `R077`, `R096`, `R111`, `R118`) are preserved untouched in the DB, isolated inside `untrusted_description`, excluded from system instructions, and neutralized by `additionalProperties: false` tool schemas (no `user_id` or free-text address overrides) plus server-side confirmation checks.
+- **Authorization & Isolation:** Every cart, address, conversation, order, and tracking query is strictly scoped to the authenticated user (`404` on cross-user access).
+- **Immutable Dataset:** `data/raw/` is never modified; verified via SHA-256 across milestones.
+
+---
+
+## Current Limitations
+
+- **Simulated delivery tracking:** Rider positions are interpolated along an OSRM OpenStreetMap route (or deterministic curved fallback) by the background simulator — **not real GPS tracking**.
+- **Prototype catalog & pricing:** No live restaurant POS, payment gateway, or courier integrations. Delivery fee (`₹20`) and GST (`5%`) are configurable simulation constants.
+- **Gemini free-tier quota:** Upstream `429 QUOTA_EXHAUSTED` limited the initial M6.5 Gemini eval run (`BASELINE_INCONCLUSIVE_QUOTA_LIMITED`) and can throttle bursty chat usage on free-tier keys.
+- **Render free-tier cold starts:** Idle backend instances sleep and take ~30–50s to wake on the first request.
+- **Evaluation mappings & scope:** `UserProfile.diet` supports `veg`, `jain`, `eggetarian`, and `nonveg` (no native `vegan` enum; vegan eval cases map to `veg` + `["dairy", "egg"]` exclusions). `ENFORCE_OPEN_HOURS=false` by default to prevent IST time-window surprises during evaluation.
+- **Neon dev branch in use:** Deployment currently uses the Neon PostgreSQL development branch; promotion to a dedicated production branch remains pending.
+
+---
+
+## Live Walkthrough & Routes
+
+Try the deployed application directly at **[https://twiggy-genie-delta-navy.vercel.app](https://twiggy-genie-delta-navy.vercel.app)** *(desktop & mobile responsive)*:
+
+| Route | View |
+|---|---|
+| `/signup` · `/login` | Account registration & secure `HttpOnly` cookie login |
+| `/` | Genie conversational chat, conversation history, tool traces & inline order confirmation |
+| `/explore` | Restaurant & menu browser with diet, allergen, spice (`0–5`), and price filtering |
+| `/orders` | Order history, cancellation (`PLACED`/`ACCEPTED`), and simulated live tracking map |
+| `/profile` | Dietary preference, allergen exclusions, city, budget & delivery address management |
+
+*(No standalone screenshots are committed in the repository yet to avoid bundling extra binary assets before submission; please explore the live Vercel app above.)*
+
+---
+
+## Future Roadmap
+
+- Re-run a tightened, restaurant-targeted Gemini evaluation subset once API quota resets (keeping the hard `20`-request cap and safety assertions).
+- Promote database traffic to a dedicated Neon PostgreSQL production branch and add automated CI/CD checks.
+- Add native `vegan` dietary classification and optional MCP tools for cart item updates, removal, and order history.
+- Move order simulation and rate limiting to a dedicated worker + Redis store for horizontal scaling and zero cold-start delays.
+- Add streaming SSE chat responses and integrate real partner APIs (restaurant POS, payments, and live courier telemetry).
